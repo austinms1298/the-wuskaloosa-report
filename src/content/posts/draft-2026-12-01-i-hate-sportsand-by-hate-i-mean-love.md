@@ -1,5 +1,5 @@
 ---
-title: "“I  <:#;&$  hate sports...and by ‘hate’ I mean love.”"
+title: "“I  *:#;^%  hate sports...and by ‘hate’ I mean love.”"
 slug: "i-hate-sportsand-by-hate-i-mean-love"
 date: "2026-12-01T20:56:00.000Z"
 excerpt: "- Jason Wear"
