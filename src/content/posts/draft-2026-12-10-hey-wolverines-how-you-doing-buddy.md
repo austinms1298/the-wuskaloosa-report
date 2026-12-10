@@ -4,8 +4,9 @@ slug: "hey-wolverines-how-you-doing-buddy"
 date: "2026-12-10T15:34:00.000Z"
 excerpt: ""
 category: "Latest Take"
-week: 1
+week: 15
 year: 2026
+schedule_pdf: "/schedules/2026/week-15.pdf"
 draft: true
 ---
 
