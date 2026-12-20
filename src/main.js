@@ -802,6 +802,18 @@ function postPage() {
           <p class="eyebrow crimson">${escapeHtml(post.category)} &middot; ${formatDate(post.date)} &middot; <a href="#comments" class="comment-count-link" id="comment-count-top">${commentCountWords(0, true)}</a></p>
           <h1>${escapeHtml(post.title)}</h1>
           <p class="lead" style="white-space:pre-wrap">${escapeHtml(post.excerpt)}</p>
+          <div class="article-reader" id="article-reader" hidden>
+            <button type="button" class="article-reader__play" id="reader-play" aria-label="Listen to this article" aria-pressed="false">
+              <span class="article-reader__icon" aria-hidden="true">▶</span>
+            </button>
+            <div class="article-reader__info">
+              <strong class="article-reader__title" id="reader-title">Listen to this article</strong>
+              <span class="article-reader__meta" id="reader-meta"></span>
+              <div class="article-reader__track" id="reader-track" hidden><div class="article-reader__fill" id="reader-fill"></div></div>
+            </div>
+            <button type="button" class="article-reader__speed" id="reader-speed" aria-label="Playback speed: 1x">1×</button>
+            <button type="button" class="article-reader__stop" id="reader-stop" aria-label="Stop listening" hidden>■</button>
+          </div>
           ${pdfBanner}
           ${leaveCommentBtn}
           ${shareFriendsBtn}
@@ -1472,10 +1484,178 @@ async function initComments(slug) {
   await loadComments();
 }
 
+// ── Article reader (listen to the article) ───────────────────────────────────
+// Uses the visitor's own device voice via the browser's built-in speech synthesis:
+// free, works on every post, nothing is uploaded anywhere.
+function initArticleReader() {
+  const bar = document.getElementById('article-reader');
+  const bodyEl = document.querySelector('.article-body');
+  if (!bar || !bodyEl || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
+
+  const playBtn = document.getElementById('reader-play');
+  const iconEl = playBtn.querySelector('.article-reader__icon');
+  const titleEl = document.getElementById('reader-title');
+  const metaEl = document.getElementById('reader-meta');
+  const trackEl = document.getElementById('reader-track');
+  const fillEl = document.getElementById('reader-fill');
+  const speedBtn = document.getElementById('reader-speed');
+  const stopBtn = document.getElementById('reader-stop');
+  const synth = window.speechSynthesis;
+
+  // Say acronyms the way a fan would.
+  const SAY = [
+    [/\bSEC\b/g, 'S E C'], [/\bLSU\b/gi, 'L S U'], [/\bCFP\b/g, 'C F P'], [/\bRTR\b/g, 'R T R'],
+    [/\bUA\b/g, 'U A'], [/\bTV\b/g, 'T V'], [/\bBBall\b/gi, 'basketball'], [/\bvs\.?(?=\s)/gi, 'versus'],
+    [/&/g, ' and '], [/\s+/g, ' '],
+  ];
+  const speakable = t => SAY.reduce((acc, [re, to]) => acc.replace(re, to), t).trim();
+
+  // Build the list of things to read: the title, then each paragraph / heading / list item.
+  // Embedded tweets, videos and images are skipped.
+  const SKIP = '.twitter-tweet, .fb-video, .fb-post, .embed-ratio, iframe, figure, script, style';
+  const blocks = [];
+  const titleNode = document.querySelector('.article-header h1');
+  if (titleNode) blocks.push({ el: titleNode, text: speakable(titleNode.textContent) });
+  bodyEl.querySelectorAll('p, h1, h2, h3, h4, li, blockquote').forEach(el => {
+    if (el.closest(SKIP) || (el.tagName === 'P' && el.closest('li, blockquote'))) return;
+    if (el.tagName === 'BLOCKQUOTE' && el.querySelector('p, li')) return;
+    const text = speakable(el.textContent.replace(/\u00a0/g, ' '));
+    if (text.replace(/[^a-z0-9]/gi, '').length < 2) return;
+    blocks.push({ el, text });
+  });
+
+  // Chrome cuts off very long utterances, so read in sentence-sized chunks.
+  const chunks = [];
+  blocks.forEach(b => {
+    const rawSentences = b.text.match(/[^.!?…]+[.!?…]*["”’)]*\s*/g) || [b.text];
+    // A single very long sentence is split at commas, then at word boundaries.
+    const sentences = [];
+    rawSentences.forEach(sn => {
+      if (sn.length <= 220) { sentences.push(sn); return; }
+      let piece = '';
+      sn.split(/(?<=[,;:—–])\s+|\s+/).forEach(w => {
+        if ((piece + ' ' + w).length > 200 && piece) { sentences.push(piece + ' '); piece = ''; }
+        piece += (piece ? ' ' : '') + w;
+      });
+      if (piece) sentences.push(piece + ' ');
+    });
+    let cur = '';
+    sentences.forEach(sn => {
+      if ((cur + sn).length > 220 && cur) { chunks.push({ el: b.el, text: cur.trim() }); cur = ''; }
+      cur += sn;
+    });
+    if (cur.trim()) chunks.push({ el: b.el, text: cur.trim() });
+  });
+  if (!chunks.length) return;
+  const totalChars = chunks.reduce((n, c) => n + c.text.length, 0);
+  const startChars = []; chunks.reduce((n, c, i) => (startChars[i] = n, n + c.text.length), 0);
+  const words = chunks.reduce((n, c) => n + c.text.split(/\s+/).length, 0);
+
+  const RATES = [1, 1.25, 1.5, 2];
+  let rateIdx = 0, idx = 0, state = 'idle', session = 0, activeEl = null, voice = null;
+
+  const minutes = () => Math.max(1, Math.round(words / (165 * RATES[rateIdx])));
+  function updateMeta() {
+    metaEl.textContent = state === 'idle' ? `≈ ${minutes()} min listen · ${RATES[rateIdx]}×` : `≈ ${minutes()} min · ${RATES[rateIdx]}×`;
+  }
+
+  function pickVoice() {
+    const all = synth.getVoices().filter(v => /^en([-_]|$)/i.test(v.lang));
+    if (!all.length) return null;
+    const score = v => {
+      let n = 0;
+      if (/^en[-_]US/i.test(v.lang)) n += 4;
+      if (/premium|enhanced|natural|neural/i.test(v.name)) n += 6;
+      if (/samantha|ava|allison|aaron|nicky|evan|google us english|aria|jenny|guy|zira/i.test(v.name)) n += 3;
+      if (v.localService) n += 1;
+      if (/novelty|whisper|bells|boing|bad news|good news|cellos|organ|zarvox|trinoids|albert|junior|ralph|fred/i.test(v.name)) n -= 20;
+      return n;
+    };
+    return all.sort((a, b) => score(b) - score(a))[0];
+  }
+  synth.addEventListener && synth.addEventListener('voiceschanged', () => { voice = pickVoice(); });
+
+  function setActive(el) {
+    if (activeEl === el) return;
+    activeEl?.classList.remove('reader-active');
+    activeEl = el;
+    activeEl?.classList.add('reader-active');
+  }
+
+  function render() {
+    const playing = state === 'playing';
+    iconEl.textContent = playing ? '❚❚' : '▶';
+    playBtn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+    playBtn.setAttribute('aria-label', playing ? 'Pause' : state === 'paused' ? 'Resume listening' : 'Listen to this article');
+    titleEl.textContent = playing ? 'Reading aloud…' : state === 'paused' ? 'Paused' : 'Listen to this article';
+    stopBtn.hidden = state === 'idle';
+    trackEl.hidden = state === 'idle';
+    bar.classList.toggle('is-active', state !== 'idle');
+    speedBtn.textContent = `${RATES[rateIdx]}×`;
+    speedBtn.setAttribute('aria-label', `Playback speed: ${RATES[rateIdx]}x. Click to change.`);
+    updateMeta();
+  }
+
+  function setProgress(charsIntoChunk = 0) {
+    const done = (startChars[idx] || 0) + Math.min(charsIntoChunk, chunks[idx]?.text.length || 0);
+    fillEl.style.width = `${Math.min(100, (done / totalChars) * 100).toFixed(1)}%`;
+  }
+
+  function speakCurrent() {
+    const my = ++session;
+    synth.cancel();
+    setTimeout(() => {
+      if (my !== session) return;
+      if (idx >= chunks.length) { finish(); return; }
+      const chunk = chunks[idx];
+      const u = new SpeechSynthesisUtterance(chunk.text);
+      if (!voice) voice = pickVoice();
+      if (voice) u.voice = voice;
+      u.lang = (voice && voice.lang) || 'en-US';
+      u.rate = RATES[rateIdx];
+      u.onstart = () => { if (my === session) { setActive(chunk.el); setProgress(0); } };
+      u.onboundary = e => { if (my === session && typeof e.charIndex === 'number') setProgress(e.charIndex); };
+      u.onend = () => { if (my !== session) return; idx++; if (idx >= chunks.length) finish(); else speakCurrent(); };
+      u.onerror = e => {
+        if (my !== session || e.error === 'interrupted' || e.error === 'canceled') return;
+        idx++; if (idx >= chunks.length) finish(); else speakCurrent();
+      };
+      window.__wkReaderUtterance = u;   // keep a reference — some browsers drop it mid-sentence otherwise
+      synth.speak(u);
+    }, 40);
+  }
+
+  function finish() {
+    session++; state = 'idle'; idx = 0; synth.cancel();
+    setActive(null); fillEl.style.width = '0%'; render();
+  }
+
+  playBtn.addEventListener('click', () => {
+    if (state === 'playing') {
+      // Pause = stop speaking and remember where we were (works the same in every browser).
+      session++; synth.cancel(); state = 'paused'; render();
+    } else {
+      state = 'playing'; render(); speakCurrent();
+    }
+  });
+  stopBtn.addEventListener('click', finish);
+  speedBtn.addEventListener('click', () => {
+    rateIdx = (rateIdx + 1) % RATES.length;
+    render();
+    if (state === 'playing') speakCurrent();
+  });
+  window.addEventListener('pagehide', () => { session++; synth.cancel(); });
+
+  voice = pickVoice();
+  render();
+  bar.hidden = false;
+}
+
 loadAds();
 
 if (path === '/post' || /^\/\d{4}\/week\d+$/.test(path)) {
   let commentSlug = new URLSearchParams(window.location.search).get('slug');
   if (!commentSlug) commentSlug = window.location.pathname.replace(/^\//, '');
   initComments(commentSlug);
+  initArticleReader();
 }
