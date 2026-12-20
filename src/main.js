@@ -148,7 +148,7 @@ function subscribePage() {
 }
 // "Send to your friends" — opens the reader's own email app with a ready-to-send message.
 // (mailto: bodies are plain text; email apps turn full URLs on their own line into clickable links.)
-function shareFriendsBtnHTML(post) {
+function shareFriendsBtnHTML(post, compact = false) {
   const SHARE_ORIGIN = 'https://wuskaloosareport.com';   // always share the real site address
   const shareArticleUrl = `${SHARE_ORIGIN}${postUrl(post)}`;
   const shareSubscribeUrl = `${SHARE_ORIGIN}/subscribe`;
@@ -169,6 +169,12 @@ function shareFriendsBtnHTML(post) {
     'Roll Tide!',
   ].join('\r\n');
   const shareHref = `mailto:?subject=${encodeURIComponent(shareSubject)}&body=${encodeURIComponent(shareBody)}`;
+  if (compact) {
+    return `<a class="action-chip" href="${escapeHtml(shareHref)}" aria-label="Send this article to your friends by email">
+        <span class="action-chip__icon" aria-hidden="true">✉️</span>
+        <span class="action-chip__label"><span class="chip-long">Send to Friends</span><span class="chip-short">Share</span></span>
+      </a>`;
+  }
   return `<a class="share-friends-btn" href="${escapeHtml(shareHref)}">
         <span class="share-friends-btn__icon">✉️</span>
         <span>Send to Your Friends!</span>
@@ -782,13 +788,8 @@ function postPage() {
       </a>`
     : '';
 
-  const leaveCommentBtn = `<a class="leave-comment-btn" href="#comments">
-        <span class="leave-comment-btn__icon">💬</span>
-        <span>Leave a Comment on This Post!</span>
-        <span class="leave-comment-btn__arrow">↓</span>
-      </a>`;
-
   const shareFriendsBtn = shareFriendsBtnHTML(post);
+  const shareFriendsChip = shareFriendsBtnHTML(post, true);
 
   return `
 
@@ -802,21 +803,28 @@ function postPage() {
           <p class="eyebrow crimson">${escapeHtml(post.category)} &middot; ${formatDate(post.date)} &middot; <a href="#comments" class="comment-count-link" id="comment-count-top">${commentCountWords(0, true)}</a></p>
           <h1>${escapeHtml(post.title)}</h1>
           <p class="lead" style="white-space:pre-wrap">${escapeHtml(post.excerpt)}</p>
-          <div class="article-reader" id="article-reader" hidden>
-            <button type="button" class="article-reader__play" id="reader-play" aria-label="Listen to this article" aria-pressed="false">
-              <span class="article-reader__icon" aria-hidden="true">▶</span>
-            </button>
-            <div class="article-reader__info">
-              <strong class="article-reader__title" id="reader-title">Listen to this article</strong>
-              <span class="article-reader__meta" id="reader-meta"></span>
-              <div class="article-reader__track" id="reader-track" hidden><div class="article-reader__fill" id="reader-fill"></div></div>
+          <div class="article-actions">
+            ${pdfBanner}
+            <div class="article-actions__row">
+              <button type="button" class="action-chip" id="reader-play" aria-label="Listen to this article" aria-pressed="false" hidden>
+                <span class="action-chip__icon" id="reader-icon" aria-hidden="true">▶</span>
+                <span class="action-chip__label"><span id="reader-label">Listen</span> <span class="action-chip__meta" id="reader-meta"></span></span>
+              </button>
+              <a class="action-chip" href="#comments" aria-label="Leave a comment on this post">
+                <span class="action-chip__icon" aria-hidden="true">💬</span>
+                <span class="action-chip__label"><span class="chip-long">Leave a Comment</span><span class="chip-short">Comment</span></span>
+              </a>
+              ${shareFriendsChip}
             </div>
-            <button type="button" class="article-reader__speed" id="reader-speed" aria-label="Playback speed: 1x">1×</button>
-            <button type="button" class="article-reader__stop" id="reader-stop" aria-label="Stop listening" hidden>■</button>
+            <div class="reader-panel" id="reader-panel" hidden>
+              <div class="reader-panel__info">
+                <span class="reader-panel__status" id="reader-title" role="status" aria-live="polite"></span>
+                <div class="article-reader__track" id="reader-track"><div class="article-reader__fill" id="reader-fill"></div></div>
+              </div>
+              <button type="button" class="article-reader__speed" id="reader-speed" aria-label="Playback speed: 1x">1×</button>
+              <button type="button" class="article-reader__stop" id="reader-stop" aria-label="Stop listening">■</button>
+            </div>
           </div>
-          ${pdfBanner}
-          ${leaveCommentBtn}
-          ${shareFriendsBtn}
         </header>
         <div class="article-body">${post.html}</div>
         <div class="article-share-end">${shareFriendsBtn}</div>
@@ -1488,15 +1496,15 @@ async function initComments(slug) {
 // Uses the visitor's own device voice via the browser's built-in speech synthesis:
 // free, works on every post, nothing is uploaded anywhere.
 function initArticleReader() {
-  const bar = document.getElementById('article-reader');
+  const panel = document.getElementById('reader-panel');
   const bodyEl = document.querySelector('.article-body');
-  if (!bar || !bodyEl || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
+  if (!panel || !bodyEl || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
 
   const playBtn = document.getElementById('reader-play');
-  const iconEl = playBtn.querySelector('.article-reader__icon');
+  const iconEl = document.getElementById('reader-icon');
+  const labelEl = document.getElementById('reader-label');
   const titleEl = document.getElementById('reader-title');
   const metaEl = document.getElementById('reader-meta');
-  const trackEl = document.getElementById('reader-track');
   const fillEl = document.getElementById('reader-fill');
   const speedBtn = document.getElementById('reader-speed');
   const stopBtn = document.getElementById('reader-stop');
@@ -1556,7 +1564,7 @@ function initArticleReader() {
 
   const minutes = () => Math.max(1, Math.round(words / (165 * RATES[rateIdx])));
   function updateMeta() {
-    metaEl.textContent = state === 'idle' ? `≈ ${minutes()} min listen · ${RATES[rateIdx]}×` : `≈ ${minutes()} min · ${RATES[rateIdx]}×`;
+    metaEl.textContent = state === 'idle' ? `· ${minutes()} min` : '';
   }
 
   function pickVoice() {
@@ -1585,12 +1593,11 @@ function initArticleReader() {
   function render() {
     const playing = state === 'playing';
     iconEl.textContent = playing ? '❚❚' : '▶';
+    labelEl.textContent = playing ? 'Pause' : state === 'paused' ? 'Resume' : 'Listen';
     playBtn.setAttribute('aria-pressed', playing ? 'true' : 'false');
     playBtn.setAttribute('aria-label', playing ? 'Pause' : state === 'paused' ? 'Resume listening' : 'Listen to this article');
-    titleEl.textContent = playing ? 'Reading aloud…' : state === 'paused' ? 'Paused' : 'Listen to this article';
-    stopBtn.hidden = state === 'idle';
-    trackEl.hidden = state === 'idle';
-    bar.classList.toggle('is-active', state !== 'idle');
+    panel.hidden = state === 'idle';
+    titleEl.textContent = `${playing ? 'Reading aloud…' : 'Paused'} · ≈ ${minutes()} min · ${RATES[rateIdx]}×`;
     speedBtn.textContent = `${RATES[rateIdx]}×`;
     speedBtn.setAttribute('aria-label', `Playback speed: ${RATES[rateIdx]}x. Click to change.`);
     updateMeta();
@@ -1648,7 +1655,7 @@ function initArticleReader() {
 
   voice = pickVoice();
   render();
-  bar.hidden = false;
+  playBtn.hidden = false;
 }
 
 loadAds();
