@@ -1,4 +1,22 @@
 export const schedule = [
+  { gameDate: '2027-08-28', date: 'AUG 28', day: 'SAT', time: '', home: true,  opponent: 'Marshall',          city: 'Tuscaloosa, Ala.',   result: '' },
+  { gameDate: '2027-09-04', date: 'SEP 4',  day: 'SAT', time: '', home: true,  opponent: 'Mississippi State', city: 'Tuscaloosa, Ala.',   result: '' },
+  { gameDate: '2027-09-11', date: 'SEP 11', day: 'SAT', time: '', home: true,  opponent: 'Mercer',            city: 'Tuscaloosa, Ala.',   result: '' },
+  { gameDate: '2027-09-18', date: 'SEP 18', day: 'SAT', time: '', home: false, opponent: 'Ohio State',        city: 'Columbus, Ohio',     result: '' },
+  { gameDate: '2027-09-25', date: 'SEP 25', day: 'SAT', time: '', home: null,  opponent: 'Bye Week',          city: '',                   result: '' },
+  { gameDate: '2027-10-02', date: 'OCT 2',  day: 'SAT', time: '', home: true,  opponent: 'Missouri',          city: 'Tuscaloosa, Ala.',   result: '' },
+  { gameDate: '2027-10-09', date: 'OCT 9',  day: 'SAT', time: '', home: false, opponent: 'Arkansas',          city: 'Fayetteville, Ark.', result: '' },
+  { gameDate: '2027-10-16', date: 'OCT 16', day: 'SAT', time: '', home: true,  opponent: 'Tennessee',         city: 'Tuscaloosa, Ala.',   result: '' },
+  { gameDate: '2027-10-23', date: 'OCT 23', day: 'SAT', time: '', home: true,  opponent: 'Texas',             city: 'Tuscaloosa, Ala.',   result: '' },
+  { gameDate: '2027-10-30', date: 'OCT 30', day: 'SAT', time: '', home: false, opponent: 'Ole Miss',          city: 'Oxford, Miss.',      result: '' },
+  { gameDate: '2027-11-06', date: 'NOV 6',  day: 'SAT', time: '', home: null,  opponent: 'Bye Week',          city: '',                   result: '' },
+  { gameDate: '2027-11-13', date: 'NOV 13', day: 'SAT', time: '', home: false, opponent: 'Oklahoma',          city: 'Norman, Okla.',      result: '' },
+  { gameDate: '2027-11-20', date: 'NOV 20', day: 'SAT', time: '', home: true,  opponent: 'Florida',           city: 'Tuscaloosa, Ala.',   result: '' },
+  { gameDate: '2027-11-27', date: 'NOV 27', day: 'SAT', time: '', home: false, opponent: 'Auburn',            city: 'Auburn, Ala.',       result: '' },
+];
+
+// 2026 season (archived — final results)
+export const schedule2026 = [
   { gameDate: '2026-09-05', date: 'SEP 5',  day: 'SAT', time: '11 a.m. CT',   home: true,  opponent: 'East Carolina',   city: 'Tuscaloosa, Ala.',  result: 'W 48-10' },
   { gameDate: '2026-09-12', date: 'SEP 12', day: 'SAT', time: '2:30 p.m. CT', home: false, opponent: 'Kentucky',         city: 'Lexington, Ky.',    result: 'W 45-17' },
   { gameDate: '2026-09-19', date: 'SEP 19', day: 'SAT', time: '2:30 p.m. CT', home: true,  opponent: 'Florida State',   city: 'Tuscaloosa, Ala.',  result: 'W 50-36' },
